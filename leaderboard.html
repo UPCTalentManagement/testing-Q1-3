@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Day Leaderboard</title>
+<script>
+/* =====================================================================
+   CONFIG — same Apps Script Web App URL as the game pages (ends with /exec).
+   Empty = DEMO (reads the demo data of the game pages in this browser).
+   ===================================================================== */
+const CONFIG = { API_URL: '', LOGO: 'img/logo.webp', REFRESH_MS: 3000 };
+</script>
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE game-show finale · IDEA a stadium scoreboard for a pharmacy team day · PICTURE podium of the top 3 teams
+   COLOUR deep navy ground, team colours as light, gold/silver/bronze · TYPE Poppins 900 numerals · LAYOUT podium + ranking left, MVPs/badges right */
+:root{--bg:#152654;--bg2:#223974;--ink:#f3f6ff;--muted:#9fb0d6;--line:rgba(255,255,255,.1);--gold:#ffc94a;--silver:#d6dce8;--bronze:#e7a26b;--orange:#F8991D}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font-family:Poppins,"IBM Plex Sans Arabic",system-ui,sans-serif;color:var(--ink);background:radial-gradient(1200px 700px at 50% -20%,rgba(24,140,205,.45) 0%,transparent 60%),radial-gradient(800px 500px at -10% 100%,rgba(0,169,155,.22),transparent 60%),radial-gradient(900px 600px at 110% 110%,rgba(248,153,29,.18),transparent 60%),var(--bg);overflow-x:clip}
+.wrap{max-width:1500px;margin:0 auto;padding:clamp(14px,2vw,28px)}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.top img{height:46px;background:#fff;border-radius:14px;padding:6px 12px}
+.title{font-size:clamp(26px,3.4vw,46px);font-weight:900;line-height:1.05;margin:0}
+.title small{display:block;font-size:13px;font-weight:600;color:var(--orange);letter-spacing:.08em}
+.sp{flex:1}
+.chip{border:1px solid var(--line);background:rgba(255,255,255,.06);border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px}
+.code{font-size:clamp(20px,2.2vw,30px);font-weight:900;letter-spacing:.06em;color:var(--gold)}
+button.fs{font:inherit;font-weight:600;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:12px;padding:9px 14px;cursor:pointer;min-height:44px}
+button.fs:focus-visible,input:focus-visible,.go:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+/* journey */
+.journey{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 18px}
+.st{position:relative;border-radius:14px;padding:9px 10px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:12px;color:var(--muted)}
+.st b{display:block;font-size:11px;letter-spacing:.08em;color:var(--muted)}
+.st span{display:block;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.st.done{background:rgba(0,169,155,.18);border-color:rgba(0,169,155,.5)}
+.st.done b{color:#6fe3d5}
+.st.now{background:rgba(248,153,29,.2);border-color:var(--orange);box-shadow:0 0 0 3px rgba(248,153,29,.25)}
+.st.now b{color:var(--orange)}
+.st.done::after{content:"✓";position:absolute;top:6px;right:9px;color:#6fe3d5;font-weight:900}
+.grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:18px}
+.panel{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));border:1px solid var(--line);border-radius:22px;padding:clamp(14px,1.6vw,22px)}
+.panel h2{margin:0 0 12px;font-size:18px;font-weight:800}
+/* podium */
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:14px;min-height:300px;margin-bottom:10px}
+.pod{text-align:center}
+.pod .name{font-weight:800;font-size:clamp(15px,1.5vw,20px);margin-bottom:4px;display:flex;gap:8px;align-items:center;justify-content:center}
+.pod .name i{width:14px;height:14px;border-radius:50%;background:var(--c);display:inline-block;flex:none}
+.pod .pts{font-size:clamp(26px,3vw,44px);font-weight:900;line-height:1}
+.pod .pts small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.pod .block{margin-top:10px;border-radius:16px 16px 6px 6px;display:grid;place-items:center;font-size:clamp(34px,4vw,60px);font-weight:900;color:rgba(13,23,51,.85);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 85%,#fff),var(--c));box-shadow:0 18px 40px -12px var(--c),inset 0 2px 0 rgba(255,255,255,.4);transition:height .9s cubic-bezier(.2,.8,.2,1)}
+.pod.p1 .block{height:190px}.pod.p2 .block{height:140px}.pod.p3 .block{height:105px}
+.medal{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;font-weight:900;color:#3a2a00;margin-bottom:6px}
+.p1 .medal{background:var(--gold)}.p2 .medal{background:var(--silver)}.p3 .medal{background:var(--bronze)}
+/* list */
+.rows{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 110px;gap:12px;align-items:center;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.row .rk{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:rgba(255,255,255,.08)}
+.row .nm{font-weight:700;display:flex;gap:8px;align-items:center}
+.row .nm i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.row .mv{font-size:12px;font-weight:800}.mv.up{color:#6fe3a3}.mv.dn{color:#ff8a7a}
+.row .track{height:9px;border-radius:9px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
+.row .track b{display:block;height:100%;border-radius:9px;background:var(--c);transition:width .9s}
+.row .sc{text-align:right;font-size:24px;font-weight:900}
+.row .sc small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.row .sub{font-size:12px;color:var(--muted)}
+.flash{animation:flash 1.2s}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(248,153,29,.9)}100%{box-shadow:0 0 0 16px rgba(248,153,29,0)}}
+.side{display:grid;gap:18px;align-content:start}
+.mvp{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.mvp .n{font-weight:900;color:var(--gold)}
+.mvp .who{font-weight:700}.mvp .who small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+.mvp .p{font-weight:900;font-size:18px}
+.badge{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:10px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-bottom:8px}
+.badge .ic{width:48px;height:56px;display:grid;place-items:center}
+.badge b{display:block;font-size:14px}.badge em{display:block;font-style:normal;font-size:12px;color:var(--muted)}.badge span{font-size:13.5px;color:var(--muted)}.badge.won span{color:#FFD36A;font-weight:700}
+.feed div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.feed b{color:var(--gold)}
+.empty{color:var(--muted);font-size:14px}
+.status{position:fixed;left:16px;bottom:12px;font-size:12px;color:var(--muted)}
+.final{display:none;text-align:center;margin-bottom:10px;font-size:clamp(18px,2vw,26px);font-weight:900;color:var(--gold);letter-spacing:.04em}
+.ended .final{display:block}
+.join{max-width:420px;margin:12vh auto;text-align:center}
+.join input{font:inherit;font-size:20px;width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);text-align:center;letter-spacing:.08em;margin:14px 0}
+.go{font:inherit;font-weight:800;font-size:17px;border:0;border-radius:14px;padding:14px 22px;background:var(--orange);color:#1d1200;cursor:pointer;width:100%}
+.demo{font-size:13px;color:#ffd99a;background:rgba(248,153,29,.12);border:1px solid rgba(248,153,29,.4);border-radius:12px;padding:8px 12px;margin-bottom:12px}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.journey{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.journey{grid-template-columns:repeat(2,minmax(0,1fr))}.podium{min-height:240px;gap:8px}.pod.p1 .block{height:140px}.pod.p2 .block{height:100px}.pod.p3 .block{height:75px}.row{grid-template-columns:36px minmax(0,1fr) 80px}.row .sc{font-size:19px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="status" id="status"></div>
+<script>
+/* ==================================================================
+   GAME ENGINE — shared by the Apps Script backend (Code.gs) and the
+   in-browser demo. All game rules live here; storage comes from DB.
+   ================================================================== */
+function makeEngine(DB) {
+  var SPEED = [50, 30, 20], STREAK_BONUS = 20, BASE = 100;
+  // No speed bonus where we reward reasoning over speed (asking and recommending).
+  var NOSPEED = { detective: 1, duel: 1, care: 1, setup: 1 };
+  // A question whose correct answer has more than one letter (e.g. 'AC') is multi-select: the player must pick exactly that set.
+  function isMulti(it) { return !it.seq && String(it.correct || '').length > 1; }
+  function letters(ch) { return String(ch || '').split(''); }
+
+  function now() { return Date.now(); }
+  function code(n) { var c = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', s = ''; for (var i = 0; i < n; i++) s += c.charAt(Math.floor(Math.random() * c.length)); return s; }
+  function fail(m) { throw new Error(m); }
+  function acts() { return DB.activities(); }
+  function itemsOf(a) { return DB.items().filter(function (x) { return x.activity === a; }).sort(function (x, y) { return x.order - y.order; }); }
+  function itemById(id) { var all = DB.items(); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; }
+  function needTrainer(p) { var u = DB.getToken(p.token); if (!u) fail('AUTH'); var i = String(u).lastIndexOf('|'); return i < 0 ? { name: u, code: 'MD', admin: true } : { name: u.slice(0, i), code: u.slice(i + 1), admin: u.slice(i + 1) === 'ADMIN' }; }
+  // Each session keeps its own list of teams (4, 5 or 6 of the Teams tab).
+  function runTeams(s) { var all = DB.teams(), n = Number(s && s.nTeams) || all.length; return all.slice(0, Math.max(2, Math.min(all.length, n))); }
+  function own(p) { var tr = needTrainer(p), s = DB.getState(String(p.runId || '').toUpperCase()); if (!canSee(tr, s)) fail('This session belongs to another trainer'); return tr; }
+  function canSee(tr, s) { return tr.admin || !s || !s.owner || s.owner === tr.code; }
+  function getState(runId) { var s = DB.getState(String(runId || '').toUpperCase()); if (!s) fail('Session not found'); return s; }
+  function bump(s) { s.v = (s.v || 0) + 1; return s; }
+
+  function pub(it, phase, shown) {
+    if (!it) return null;
+    var o = { id: it.id, activity: it.activity, kind: it.kind, round: it.round, title: it.title, customer: it.customer, reply: it.reply,
+      stem: it.stem, screen: it.kind === 'branch' ? { opening: (it.screen || {}).opening || '', v: (it.screen || {}).v || 0 } : it.kind === 'pick' ? pkPub(it, phase === 'revealed') : it.screen, opts: it.opts, diff: it.diff, badge: it.badge, tip: it.tip, multi: isMulti(it), seq: !!it.seq, time: it.time || 0, persona: it.persona || '' };
+    if (it.kind === 'reflect') o.cards = it.cards.map(function (c, i) { return { q: c.q, hl: c.hl, p: c.p || '', need: (shown === 'all' || (shown || []).indexOf(i) >= 0) ? c.need : '' }; });
+    if (phase === 'revealed') { o.correct = it.correct; o.explanation = it.explanation; o.fab = it.fab; o.refer = it.refer; }
+    return o;
+  }
+
+  function teamBoard(runId) {
+    var players = DB.getPlayers(runId), awards = DB.getAwards(runId), teams = runTeams(DB.getState(runId));
+    var rows = teams.map(function (t) {
+      var mem = players.filter(function (p) { return p.team === t.name; });
+      var active = mem.filter(function (p) { return p.answered > 0; });
+      var sum = active.reduce(function (a, p) { return a + p.points; }, 0);
+      var avg = active.length ? Math.round(sum / active.length) : 0;
+      var aw = awards.filter(function (a) { return a.team === t.name; }).reduce(function (a, x) { return a + Number(x.points || 0); }, 0);
+      return { team: t.name, color: t.color, avg: avg, awards: aw, score: avg + aw, members: mem.length };
+    }).sort(function (a, b) { return b.score - a.score; });
+    rows.forEach(function (r, i) { r.r = i + 1; });
+    var ind = players.slice().sort(function (a, b) { return b.points - a.points || a.joined - b.joined; })
+      .map(function (p, i) { return { k: p.pid, n: p.name, team: p.team, p: p.points, s: p.streak, r: i + 1 }; });
+    function top(key) { var best = null; players.forEach(function (p) { if ((p[key] || 0) > 0 && (!best || p[key] > best[key] || (p[key] === best[key] && p.points > best.points))) best = p; }); return best ? { n: best.name, team: best.team, v: best[key] } : null; }
+    var maxA = players.reduce(function (m, p) { return Math.max(m, p.answered || 0); }, 0), need = Math.max(3, Math.ceil(maxA * 0.6)), sharp = null;
+    players.forEach(function (p) { if ((p.answered || 0) < need || !(p.correct > 0)) return; var w = p.wrong || 0;
+      if (!sharp || w < (sharp.wrong || 0) || (w === (sharp.wrong || 0) && (p.correct > sharp.correct || (p.correct === sharp.correct && p.points > sharp.points)))) sharp = p; });
+    var mvp = ind[0] && ind[0].p > 0 ? { n: ind[0].n, team: ind[0].team, v: ind[0].p } : null;
+    return { teams: rows, players: ind, badges: { mvp: mvp, sharp: sharp ? { n: sharp.name, team: sharp.team, v: (sharp.correct || 0) + '/' + (sharp.answered || 0) } : null,
+      fast: top('fast'), streak: top('best'), setup: top('setup'), resp: top('resp') } };
+  }
+
+  // ---- pick (Counter Detective v5): clear profiles, one device per customer, no feedback; the trainer reveals and awards ----
+  function pkPub(it, withKey) {
+    var sc = it.screen || {};
+    return { v: sc.v || 5, cat: sc.cat || '', cases: (sc.cases || []).map(function (c) { var o = { p: c.p, name: c.name, cat: c.cat, profile: c.profile };
+      if (withKey) { o.device = c.device; o.feature = c.feature; o.why = c.why; } return o; }), devs: sc.devs || [] };
+  }
+  function pkAll(s, it) { s.pk = s.pk || {}; return s.pk[it.id] = s.pk[it.id] || {}; }
+  function pkRev(s, it) { s.pkRev = s.pkRev || {}; return s.pkRev[it.id] = s.pkRev[it.id] || {}; }
+  function pkItem(s, p) { var it = p.act ? itemsOf(String(p.act)).filter(function (x) { return x.kind === 'pick'; })[0] : itemById(s.itemId); if (!it || it.kind !== 'pick') fail('Not Counter Detective'); return it; }
+  function pkOpen(s, it, p) { if (p.act) { if ((s.pkClosed || {})[it.id]) fail('The trainer closed the answers'); } else if (s.phase !== 'play') fail('The activity is closed'); }
+  // Counter Detective: one team leader per team (set by the trainer); only the leader's device may play
+  function pkLeadOk(s, me) { var L = (s.pkLead || {})[me.team]; if (!L || !L.k) fail('NOLEADER'); if (L.pid !== me.pid) fail('LOCKED'); }
+  function pkView(s, it, team) {
+    var all = pkAll(s, it), rv = pkRev(s, it), cs = (it.screen || {}).cases || [], rev = {};
+    Object.keys(rv).forEach(function (k) { var c = cs[Number(k)]; if (c) rev[k] = { device: c.device, feature: c.feature, why: c.why }; });
+    return { mine: team ? all[team] || { a: {}, w: {}, sub: 0 } : null, rev: rev, subs: runTeams(s).map(function (t) { return { team: t.name, sub: !!(all[t.name] || {}).sub, n: Object.keys((all[t.name] || {}).a || {}).length }; }) };
+  }
+  function outline(s) {
+    return itemsOf(s.activity).map(function (it) { return { id: it.id, label: it.title, kind: it.kind, round: it.round, done: !!(s.done || {})[it.id] }; });
+  }
+
+  function goTo(s, idx) {
+    var list = itemsOf(s.activity);
+    if (!list.length) fail('No items in this activity');
+    idx = Math.max(0, Math.min(list.length - 1, idx));
+    var it = list[idx];
+    s.idx = idx; s.itemId = it.id; s.shown = []; s.reveal = null;
+    if (it.kind === 'question') {
+      if ((s.done || {})[it.id]) { s.phase = 'revealed'; s.reveal = DB.getReveal(s.runId, it.id); }
+      else { s.phase = 'open'; s.openedAt = now(); }
+    } else if (it.kind === 'maze') { s.phase = (s.done || {})[it.id] ? 'results' : 'play'; s.openedAt = s.openedAt || now();
+    } else if (it.kind === 'branch') { s.br = s.br || {}; s.phase = (s.done || {})[it.id] ? 'debrief' : 'play';
+    } else if (it.kind === 'pick') { s.phase = (s.done || {})[it.id] ? 'debrief' : 'play';
+    } else if (it.kind === 'fab') { s.fab = s.fab || {}; s.fabv = s.fabv || {}; s.phase = (s.done || {})[it.id] ? 'results' : (s.fabPhase && s.fabPhase[it.id]) || 'build'; }
+    else s.phase = 'reflection';
+    return bump(s);
+  }
+
+  function reveal(s) {
+    var it = itemById(s.itemId); if (!it || it.kind !== 'question') return s;
+    var ans = DB.getAnswers(s.runId, it.id), players = DB.getPlayers(s.runId), byId = {};
+    players.forEach(function (p) { byId[p.pid] = p; });
+    var counts = {}; Object.keys(it.opts).forEach(function (k) { counts[k] = 0; });
+    var ok = ans.filter(function (a) { letters(a.choice).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); return a.choice === it.correct; }).sort(function (a, b) { return a.ts - b.ts; });
+    var pts = {}, top = [];
+    var seqPart = function (c) { var n = 0; for (var i = 0; i < it.correct.length; i++) if (c.charAt(i) === it.correct.charAt(i)) n++; return n / it.correct.length; };
+    if (it.seq) { counts = { exact: 0, part: 0, miss: 0 }; ans.forEach(function (a) { var f = seqPart(a.choice); counts[f === 1 ? 'exact' : f >= 0.5 ? 'part' : 'miss']++; }); }
+    ans.forEach(function (a) {
+      var p = byId[a.pid]; if (!p) return;
+      p.answered = (p.answered || 0) + 1;
+      if (it.seq && a.choice !== it.correct) { var fr = seqPart(a.choice); p.streak = 0; var pp = fr >= 0.5 ? Math.round(BASE * (it.diff || 1) * fr / 2 / 10) * 10 : 0; p.points = (p.points || 0) + pp; pts[p.pid] = [pp, 0, 0, 0]; return; }
+      if (a.choice === it.correct) {
+        var rank = ok.indexOf(a), base = BASE * (it.diff || 1), sp = !NOSPEED[it.activity] && rank >= 0 && rank < 3 ? SPEED[rank] : 0;
+        p.streak = (p.streak || 0) + 1; p.best = Math.max(p.best || 0, p.streak); if (sp) p.fast = (p.fast || 0) + 1;
+        var sb = p.streak >= 2 ? STREAK_BONUS : 0;
+        p.points = (p.points || 0) + base + sp + sb; p.correct = (p.correct || 0) + 1;
+        if (it.badge) p[it.badge] = (p[it.badge] || 0) + 1;
+        pts[p.pid] = [base, sp, sb, p.streak];
+        if (sp) top.push({ n: p.name, team: p.team, s: Math.max(0, Math.round((a.ts - (s.openedAt || a.ts)) / 100) / 10), b: sp });
+      } else { p.streak = 0; p.wrong = (p.wrong || 0) + 1; pts[p.pid] = [0, 0, 0, 0]; }
+    });
+    DB.setPlayers(s.runId, players);
+    var rv = { correct: it.correct, counts: counts, top: top, pts: pts, answered: ans.length, okN: ok.length, multi: isMulti(it) };
+    DB.saveReveal(s.runId, it.id, rv);
+    s.reveal = rv; s.phase = 'revealed'; s.done = s.done || {}; s.done[it.id] = 1; s.lbv = (s.lbv || 0) + 1;
+    return bump(s);
+  }
+
+  /* FAB Studio: each team writes one FAB for its own customer profile, then everybody votes for the strongest one. */
+  function teamIdx(s, team) { var t = runTeams(s); for (var i = 0; i < t.length; i++) if (t[i].name === team) return i; return -1; }
+  function fabLabels(s) { var subs = s.fab || {}, ts = runTeams(s).filter(function (t) { return subs[t.name]; }); return ts.map(function (t, i) { return { team: t.name, label: String.fromCharCode(65 + i) }; }); }
+  function fabView(s, me) {
+    var subs = s.fab || {}, ph = s.phase, o = { phase: ph, myIdx: me ? teamIdx(s, me.team) : -1, mine: me ? subs[me.team] || null : null, myVote: me ? (s.fabv || {})[me.pid] || '' : '' };
+    if (ph === 'vote' || ph === 'results') {
+      var tally = {}; Object.keys(s.fabv || {}).forEach(function (k) { var t = s.fabv[k]; tally[t] = (tally[t] || 0) + 1; });
+      o.gallery = fabLabels(s).map(function (x) { var v = subs[x.team], g = { label: x.label, idx: teamIdx(s, x.team), device: v.device, f: v.f, a: v.a, b: v.b, c: v.c, own: !!me && me.team === x.team };
+        if (ph === 'results') { g.team = x.team; g.votes = tally[x.team] || 0; } return g; });
+      if (me && o.myVote) { var lb = fabLabels(s).filter(function (x) { return x.team === o.myVote; })[0]; o.myVote = lb ? lb.label : ''; }
+    }
+    return o;
+  }
+
+  /* Feature Map (maze): each player plays the levels on his phone and sends one score per level. */
+  function mazeMax(it, lv) { var L = ((it.screen || {}).levels || [])[lv]; return L ? L.cards.length * 100 + ((L.bosses && L.bosses.length) || L.boss ? 150 : 0) + (L.gold ? 100 : 0) : 0; }
+  function mazeView(s, it) {
+    return DB.getPlayers(s.runId).filter(function (p) { return (p.maze && Object.keys(p.maze).length) || p.mzp; }).map(function (p) {
+      var t = 0, m = p.maze || {}; Object.keys(m).forEach(function (k) { t += Math.max(0, m[k]); }); var c = p.mzp || {};
+      return { n: p.name, team: p.team, lv: Object.keys(m).length, score: t, cl: Number(c.lv) || 0, cn: Number(c.n) || 0, co: Number(c.of) || 0, ct: Number(c.t) || 0 };
+    }).sort(function (a, b) { return b.score - a.score; });
+  }
+  /* Counter Detective (branch): every team talks to its own hidden customer; the team's choices move it through the scenario. */
+  function brScen(s, it, team) { var S = (it.screen || {}).scen || [], i = teamIdx(s, team); return i < 0 || !S.length ? null : S[i % S.length]; }
+  function brNode(sc, id) { return (sc.nodes || {})[id] || null; }
+  function brFinish(s, it, team, st, sc) {
+    if (st.awarded) return;
+    var E = st.end ? brNode(sc, st.end) : null, bonus = E ? (E.best ? 100 : 0) + (E.engage ? 100 : 0) : 0;
+    st.total = st.pts + bonus; st.awarded = 1;
+    if (st.total) DB.addAward({ runId: s.runId, team: team, points: st.total, reason: 'Counter Detective – ' + (E ? E.short || 'path' : 'not finished'), ts: now() });
+    s.lbv = (s.lbv || 0) + 1;
+  }
+  function brView(s, it, team, full) {
+    var sc = brScen(s, it, team); if (!sc) return null;
+    var st = (s.br || {})[team] || { node: sc.start, path: [], pts: 0, tries: {} };
+    var n = brNode(sc, st.node), o = { team: team, persona: sc.persona, node: st.node, end: st.end || '', pts: st.pts, total: st.total || 0, path: st.path, tries: (st.tries || {})[st.node] || 0 };
+    if (n) o.cur = { say: n.say, fb: o.tries ? (st.lastFb || n.fb || '') : '', prompt: n.prompt || '', step: n.step || '', end: !!n.end, title: n.title || '', note: n.note || '', best: !!n.best, engage: !!n.engage,
+      p: n.p || sc.persona, k: n.k || 0, cat: n.cat || '', kind: n.kind || '', sid: n.sid || '', conf: n.conf || '', tip: n.tip || '', notes: n.notes || [], sum: n.kind === 'done' ? (sc.cases || [])[n.k || 0] || null : null, cust: ((sc.cases || [])[n.k || 0] || {}).name || '',
+      choices: (n.choices || []).map(function (c, i) { return { t: c.t, d: c.d || '', c: c.c || '', i: i, used: (st.used || {})[st.node + ':' + i] ? 1 : 0 }; }) };
+    o.gname = sc.name || '';
+    if (full) { o.profile = sc.profile; o.need = sc.need; o.bestDevice = sc.bestDevice; o.name = sc.name; o.cases = sc.cases || null; }
+    return o;
+  }
+
+  var A = {
+    config: function () { return { title: DB.config().title, org: DB.config().org, teams: DB.teams(), activities: acts(), presets: DB.presets() }; },
+    login: function (p) { var m = DB.auth(String(p.username || '').trim(), String(p.password || '')); if (!m) fail('Wrong username or password'); if (typeof m === 'string') m = { name: m, code: 'MD' }; var t = code(24); DB.setToken(t, m.name + '|' + m.code); return { token: t, name: m.name, code: m.code }; },
+    runs: function (p) { var tr = needTrainer(p); return { runs: DB.listRuns().map(function (r) { var s = DB.getState(r.runId) || {}; return { runId: r.runId, created: r.created, phase: s.phase, activity: s.activity, owner: s.owner || '', nTeams: runTeams(s).length, participants: DB.getPlayers(r.runId).length }; }).filter(function (r) { return tr.admin || !r.owner || r.owner === tr.code; }).reverse() }; },
+    createRun: function (p) {
+      var tr = needTrainer(p), pre = String(tr.code || 'MD').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'MD';
+      var nT = Math.max(2, Math.min(DB.teams().length, Number(p.nTeams) || DB.teams().length));
+      return DB.lock(function () {
+        var mine = DB.listRuns().filter(function (r) { return r.runId.indexOf(pre + '-') === 0; }).length, id;
+        do { mine++; id = pre + '-' + ('00' + mine).slice(-3); } while (DB.getState(id));
+        DB.addRun({ runId: id, created: now() });
+        DB.setState(id, { runId: id, v: 1, lbv: 0, phase: 'lobby', activity: '', idx: -1, itemId: '', shown: [], done: {}, reveal: null, owner: pre, trainer: tr.name, nTeams: nT });
+        return { runId: id };
+      });
+    },
+    join: function (p) {
+      var s = getState(p.runId), name = String(p.name || '').trim().slice(0, 40), team = String(p.team || '');
+      if (!name) fail('Please enter your name');
+      if (!runTeams(s).some(function (t) { return t.name === team; })) fail('Please choose your team');
+      return DB.lock(function () {
+        var ps = DB.getPlayers(s.runId);
+        var me = p.pid ? ps.filter(function (x) { return x.pid === p.pid; })[0] : null;
+        if (me) { me.name = name; me.team = team; DB.setPlayers(s.runId, ps); }
+        else { me = { pid: code(10), name: name, team: team, emp: String(p.emp || ''), joined: now(), points: 0, streak: 0, correct: 0, answered: 0, asker: 0, screen: 0, safety: 0 }; DB.addPlayer(s.runId, me); }
+        return { pid: me.pid, name: me.name, team: me.team };
+      });
+    },
+    state: function (p) {
+      var s = getState(p.runId);
+      if (p.v && Number(p.v) === s.v) return { same: true, lbv: s.lbv };
+      var it = itemById(s.itemId), act = acts().filter(function (a) { return a.key === s.activity; })[0] || null;
+      var list = s.activity ? itemsOf(s.activity) : [];
+      var mine = null;
+      if (p.pid && it && it.kind === 'question') { var a = DB.getAnswers(s.runId, it.id).filter(function (x) { return x.pid === p.pid; })[0]; if (a) mine = a.choice; }
+      var st = { v: s.v, lbv: s.lbv, phase: s.phase, activity: s.activity, idx: s.idx, itemId: s.itemId, shown: s.shown, openedAt: s.openedAt, nTeams: runTeams(s).length, trainer: s.trainer || '' };
+      if (s.phase === 'revealed') st.reveal = s.reveal;
+      var qn = 0; for (var i = 0; i <= s.idx && i < list.length; i++) if (list[i].kind === 'question') qn++;
+      var fab = null;
+      if (it && it.kind === 'fab') { var me = p.pid ? DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0] : null; fab = fabView(s, me); }
+      var maze = null, br = null;
+      if (it && (it.kind === 'maze' || it.kind === 'branch') && p.pid) {
+        var me2 = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0];
+        if (me2 && it.kind === 'maze') maze = { done: me2.maze || {} };
+        if (me2 && it.kind === 'branch') br = brView(s, it, me2.team, s.phase === 'debrief');
+      }
+      if (it && it.kind === 'branch' && s.phase === 'debrief') br = { mine: br, all: runTeams(s).map(function (t) { return brView(s, it, t.name, true); }).filter(Boolean) };
+      var pk = null;
+      if (it && it.kind === 'pick') { var me3 = p.pid ? DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0] : null; pk = pkView(s, it, me3 ? me3.team : ''); if (s.phase === 'debrief') pk.all = pkAll(s, it); }
+      return { state: st, item: pub(it, s.phase, s.shown), act: act, total: list.filter(function (x) { return x.kind === 'question'; }).length, qn: qn, mine: mine, fab: fab, maze: maze, br: br, pk: pk };
+    },
+    answer: function (p) {
+      var s = getState(p.runId);
+      if (s.phase !== 'open' || s.itemId !== p.itemId) fail('Voting is closed');
+      var it = itemById(p.itemId); if (!it) fail('Invalid choice');
+      if (it.time && s.openedAt && now() - s.openedAt > (it.time + 3) * 1000) fail("Time's up – answers are closed");
+      if (isMulti(it)) { var ls = letters(p.choice); if (!ls.length || ls.some(function (k) { return !it.opts[k]; }) || ls.slice().sort().join('') !== p.choice || ls.length !== Object.keys(ls.reduce(function (o, k) { o[k] = 1; return o; }, {})).length) fail('Invalid choice'); }
+      else if (it.seq) { var sq = String(p.choice || '').split(''), ks = Object.keys(it.opts); if (sq.length !== ks.length || sq.slice().sort().join('') !== ks.slice().sort().join('')) fail('Invalid choice'); }
+      else if (!it.opts[p.choice]) fail('Invalid choice');
+      return DB.lock(function () {
+        if (!DB.getPlayers(s.runId).some(function (x) { return x.pid === p.pid; })) fail('NOJOIN');
+        if (!DB.markAnswer(s.runId, it.id, p.pid)) fail('Already answered');
+        DB.addAnswer({ runId: s.runId, itemId: it.id, pid: p.pid, choice: p.choice, ts: now() });
+        return { choice: p.choice };
+      });
+    },
+    mazescore: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'maze' || s.phase !== 'play') fail('The game is over');
+        var lv = Number(p.level), L = ((it.screen || {}).levels || [])[lv]; if (!L) fail('Invalid level');
+        var ps = DB.getPlayers(s.runId), me = ps.filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        me.maze = me.maze || {}; if (me.maze[lv] != null) return { score: me.maze[lv], again: true };
+        var sc = Math.round(Number(p.score) || 0); sc = Math.max(-L.cards.length * 50 - 100, Math.min(mazeMax(it, lv), sc));
+        me.maze[lv] = sc; me.points = (me.points || 0) + Math.max(0, sc); me.answered = (me.answered || 0) + 1; me.correct = (me.correct || 0) + Math.max(0, Math.min(L.cards.length, Number(p.ok) || 0));
+        me.mzp = { lv: lv + 1, n: 0, of: 0, t: now() };
+        if (p.how === 'door') { s.mzFirst = s.mzFirst || {}; if (!s.mzFirst[lv]) s.mzFirst[lv] = { n: me.name, team: me.team, t: now() }; }
+        DB.setPlayers(s.runId, ps); s.lbv = (s.lbv || 0) + 1; bump(s); DB.setState(s.runId, s);
+        return { score: sc };
+      });
+    },
+    mazeprog: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'maze' || s.phase !== 'play') return { ok: false };
+        var ps = DB.getPlayers(s.runId), me = ps.filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        me.mzp = { lv: Number(p.level) || 0, n: Number(p.n) || 0, of: Number(p.of) || 0, t: now() }; DB.setPlayers(s.runId, ps);
+        return { ok: true };
+      });
+    },
+    brchoose: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'branch' || s.phase !== 'play') fail('The conversation is closed');
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var sc = brScen(s, it, me.team); if (!sc) fail('No customer for this team');
+        s.br = s.br || {}; var st = s.br[me.team] = s.br[me.team] || { node: sc.start, path: [], pts: 0, tries: {}, used: {} };
+        if (st.end) fail('Your team has finished');
+        if (String(p.node) !== st.node) fail('Your team already answered – look at the screen');
+        var n = brNode(sc, st.node), ch = n && n.choices ? n.choices[Number(p.i)] : null; if (!ch) fail('Invalid choice');
+        st.used = st.used || {}; st.tries = st.tries || {};
+        if (st.used[st.node + ':' + p.i]) fail('Already tried');
+        st.used[st.node + ':' + p.i] = 1;
+        if (ch.retry) { st.tries[st.node] = (st.tries[st.node] || 0) + 1; st.lastFb = ch.fb || ''; st.path.push({ n: st.node, i: Number(p.i), pts: 0, r: 1, by: me.name }); }
+        else {
+          // v4: 1st try = full points, 2nd = 60 %, 3rd = 20 % (older scenarios: −50 per retry)
+          var tr = st.tries[st.node] || 0, pts = (it.screen || {}).v >= 4 ? Math.round((ch.pts || 0) * [1, 0.6, 0.2][Math.min(2, tr)]) : Math.max(0, (ch.pts || 0) - 50 * tr); st.pts += pts; st.lastFb = '';
+          st.path.push({ n: st.node, i: Number(p.i), pts: pts, by: me.name }); st.node = ch.to;
+          var nx = brNode(sc, ch.to); if (nx && nx.end) { st.end = ch.to; brFinish(s, it, me.team, st, sc); }
+        }
+        bump(s); DB.setState(s.runId, s);
+        return { ok: 1 };
+      });
+    },
+    picksave: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = pkItem(s, p); pkOpen(s, it, p);
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var cs = (it.screen || {}).cases || [], k = Number(p.k); if (!cs[k]) fail('Invalid customer');
+        var d = p.d === undefined || p.d === null ? null : String(p.d); if (d && !((it.screen || {}).devs || []).some(function (x) { return x.d === d; })) fail('Invalid device');
+        var all = pkAll(s, it), t = all[me.team] = all[me.team] || { a: {}, w: {}, sub: 0 };
+        if (t.sub) fail('Your team already submitted');
+        if (d) t.a[k] = d; else if (d === '') delete t.a[k];
+        if (p.w !== undefined) t.w[k] = String(p.w || '').trim().slice(0, 240);
+        t.by = me.name; bump(s); DB.setState(s.runId, s);
+        return { ok: 1 };
+      });
+    },
+    picksubmit: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = pkItem(s, p); pkOpen(s, it, p);
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var cs = (it.screen || {}).cases || [], all = pkAll(s, it), t = all[me.team] = all[me.team] || { a: {}, w: {}, sub: 0 };
+        if (p.act) {
+          pkLeadOk(s, me); if (t.sub) return { ok: 1, again: 1 };
+          var A = {}, W = {}; try { A = typeof p.a === 'string' ? JSON.parse(p.a) : (p.a || {}); W = typeof p.w === 'string' ? JSON.parse(p.w) : (p.w || {}); } catch (e) { fail('Invalid answers'); }
+          var devs = ((it.screen || {}).devs || []).map(function (x) { return x.d; });
+          cs.forEach(function (c, k) { var d = String(A[k] || ''), w = String(W[k] || '').trim().slice(0, 240);
+            if (devs.indexOf(d) < 0) fail('Recommend a device for every customer first'); if (w.length < 3) fail('Write the reason for every customer first');
+            t.a[k] = d; t.w[k] = w; });
+        }
+        if (cs.some(function (c, k) { return !t.a[k]; })) fail('Recommend a device for every customer first');
+        t.sub = now(); t.by = me.name; s.done = s.done || {}; s.done[it.id] = 1; bump(s); DB.setState(s.runId, s);
+        return { ok: 1 };
+      });
+    },
+    // Device Wheel learner view: the trainer's wheel screen is stored in the session (no s.v bump), learners poll it
+    wpush: function (p) {
+      own(p);
+      return DB.lock(function () { var s = getState(p.runId), o = s.wheel || {}; var st = String(p.st || ''); if (st.length > 60000) fail('Wheel state too large');
+        s.wheel = { wv: (o.wv || 0) + 1, st: st, spin: p.spin ? String(p.spin).slice(0, 400) : (o.spin || '') }; DB.setState(s.runId, s); return { wv: s.wheel.wv }; });
+    },
+    wstate: function (p) {
+      var s = getState(p.runId), w = s.wheel || { wv: 0 };
+      if (String(p.wv) === String(w.wv)) return { same: 1, wv: w.wv };
+      return { wv: w.wv, st: w.st || '', spin: w.spin || '' };
+    },
+    // self-running Counter Detective page: the learner's own view, whatever the main room is playing
+    pkstate: function (p) {
+      var s = getState(p.runId), it = pkItem(s, p), me = p.pid ? DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0] : null;
+      if (p.pid && !me) fail('NOJOIN');
+      if (me) pkLeadOk(s, me);
+      return { item: pub(it, 'play', null), pk: pkView(s, it, me ? me.team : ''), closed: !!(s.pkClosed || {})[it.id], team: me ? me.team : '', nTeams: s.nTeams, lbv: s.lbv || 0 };
+    },
+    // trainer: set / change a team leader (new personal link) or free the leader's device
+    pklead: function (p) {
+      own(p);
+      return DB.lock(function () { var s = getState(p.runId), team = String(p.team || '');
+        if (!runTeams(s).some(function (t) { return t.name === team; })) fail('Unknown team');
+        s.pkLead = s.pkLead || {}; var L = s.pkLead[team] || {};
+        if (p.free) { L.pid = ''; }
+        else { var nm = String(p.name || '').trim().slice(0, 40); if (!nm) fail('Write the leader\'s name'); if (nm !== L.name || !L.k) { L = { name: nm, k: code(6), pid: '' }; } }
+        s.pkLead[team] = L; bump(s); DB.setState(s.runId, s); return { lead: L };
+      });
+    },
+    // team leader opens the Counter Detective link: the first device that opens it is the only one that can play
+    pkjoin: function (p) {
+      return DB.lock(function () { var s = getState(p.runId), team = String(p.team || ''), L = (s.pkLead || {})[team];
+        if (!L || !L.k || String(p.k || '').toUpperCase() !== L.k) fail('BADLINK');
+        var ps = DB.getPlayers(s.runId), me = p.pid ? ps.filter(function (x) { return x.pid === p.pid; })[0] : null;
+        if (L.pid && (!me || me.pid !== L.pid)) fail('LOCKED');
+        if (!me) { me = { pid: code(10), name: L.name, team: team, emp: '', joined: now(), points: 0, streak: 0, correct: 0, answered: 0, asker: 0, screen: 0, safety: 0, leader: 1 }; DB.addPlayer(s.runId, me); }
+        L.pid = me.pid; s.pkLead[team] = L; DB.setState(s.runId, s);
+        return { pid: me.pid, name: L.name, team: team };
+      });
+    },
+    // trainer monitor: both Counter Detective games, every team's answers, the key
+    pkmon: function (p) {
+      own(p); var s = getState(p.runId), ps = DB.getPlayers(s.runId);
+      return { runId: s.runId, v: s.v, teams: runTeams(s), leads: s.pkLead || {}, players: ps.map(function (x) { return { n: x.name, team: x.team }; }),
+        games: DB.items().filter(function (x) { return x.kind === 'pick'; }).map(function (it) { var sc = it.screen || {};
+          return { act: it.activity, id: it.id, title: it.title, cat: sc.cat, cases: sc.cases || [], devs: sc.devs || [], all: pkAll(s, it), rev: pkRev(s, it), closed: !!(s.pkClosed || {})[it.id] }; }) };
+    },
+    pkclose: function (p) {
+      own(p);
+      return DB.lock(function () { var s = getState(p.runId), it = pkItem(s, p); s.pkClosed = s.pkClosed || {}; if (p.open) delete s.pkClosed[it.id]; else s.pkClosed[it.id] = 1; bump(s); DB.setState(s.runId, s); return { ok: 1 }; });
+    },
+    pickreveal: function (p) {
+      own(p);
+      return DB.lock(function () {
+        var s = getState(p.runId), it = pkItem(s, p);
+        var rv = pkRev(s, it), k = String(Number(p.k)); if (p.hide) delete rv[k]; else rv[k] = 1;
+        bump(s); DB.setState(s.runId, s);
+        return { ok: 1 };
+      });
+    },
+    fabsubmit: function (p) {
+      var cut = function (x, n) { return String(x || '').trim().slice(0, n); };
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'fab' || s.phase !== 'build') fail('Writing time is over');
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var v = { device: cut(p.device, 60), f: cut(p.f, 300), a: cut(p.a, 300), b: cut(p.b, 400), c: cut(p.c, 200), by: me.name, ts: now() };
+        if (!v.f || !v.b) fail('Write at least the Feature and the Benefit');
+        s.fab = s.fab || {}; s.fab[me.team] = v; bump(s); DB.setState(s.runId, s);
+        return { saved: v };
+      });
+    },
+    fabvote: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'fab' || s.phase !== 'vote') fail('Voting is closed');
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var x = fabLabels(s).filter(function (y) { return y.label === String(p.label || ''); })[0];
+        if (!x) fail('Invalid choice'); if (x.team === me.team) fail('Vote for another team');
+        s.fabv = s.fabv || {}; s.fabv[me.pid] = x.team; bump(s); DB.setState(s.runId, s);
+        return { label: x.label };
+      });
+    },
+    tstate: function (p) {
+      own(p);
+      var s = getState(p.runId), it = itemById(s.itemId), live = {};
+      var liveN = 0;
+      if (it && it.kind === 'question') { Object.keys(it.opts).forEach(function (k) { live[k] = 0; }); DB.getAnswers(s.runId, it.id).forEach(function (a) { liveN++; letters(a.choice).forEach(function (k) { live[k] = (live[k] || 0) + 1; }); }); }
+      var ps = DB.getPlayers(s.runId);
+      return { state: s, item: it ? pub(it, 'revealed', 'all') : null, outline: s.activity ? outline(s) : [], live: live, liveN: liveN,
+        participants: ps.map(function (x) { return { n: x.name, team: x.team }; }), activities: acts(), teams: runTeams(s), presets: DB.presets(),
+        fab: it && it.kind === 'fab' ? { subs: s.fab || {}, view: fabView(s, null), voters: Object.keys(s.fabv || {}).length } : null,
+        maze: it && it.kind === 'maze' ? mazeView(s, it) : null,
+        br: it && it.kind === 'branch' ? runTeams(s).map(function (t) { return brView(s, it, t.name, true); }).filter(Boolean) : null,
+        pk: it && it.kind === 'pick' ? { all: pkAll(s, it), rev: pkRev(s, it) } : null };
+    },
+    advance: function (p) {
+      own(p);
+      return DB.lock(function () {
+        var s = getState(p.runId), op = p.op;
+        if (op === 'activity') { if (s.phase === 'open') reveal(s); s.activity = p.to; s.done = s.done || {}; goTo(s, 0); }
+        else if (op === 'goto') { if (s.phase === 'open') reveal(s); goTo(s, Number(p.to)); }
+        else if (op === 'reveal') { if (s.phase === 'open') reveal(s); }
+        else if (op === 'fabvote' || op === 'fabresults' || op === 'fabbuild') {
+          var fi = itemById(s.itemId); if (!fi || fi.kind !== 'fab') fail('Not a FAB Studio step');
+          s.fabPhase = s.fabPhase || {}; s.done = s.done || {};
+          if (op === 'fabbuild') { s.phase = 'build'; delete s.done[fi.id]; }
+          else if (op === 'fabvote') { if (!Object.keys(s.fab || {}).length) fail('No team has submitted yet'); s.phase = 'vote'; delete s.done[fi.id]; }
+          else { s.phase = 'results'; s.done[fi.id] = 1; s.lbv = (s.lbv || 0) + 1; }
+          s.fabPhase[fi.id] = s.phase; bump(s);
+        }
+        else if (op === 'mazeend' || op === 'mazeplay') { var mi = itemById(s.itemId); if (!mi || mi.kind !== 'maze') fail('Not Feature Map'); s.done = s.done || {};
+          if (op === 'mazeend') { s.phase = 'results'; s.done[mi.id] = 1; s.lbv = (s.lbv || 0) + 1; } else { s.phase = 'play'; delete s.done[mi.id]; } bump(s); }
+        else if (op === 'brdebrief' || op === 'brplay') { var bi = itemById(s.itemId); if (!bi || bi.kind !== 'branch') fail('Not Counter Detective'); s.done = s.done || {}; s.br = s.br || {};
+          if (op === 'brdebrief') { runTeams(s).forEach(function (t) { var sc = brScen(s, bi, t.name); if (!sc) return; var st = s.br[t.name] = s.br[t.name] || { node: sc.start, path: [], pts: 0, tries: {}, used: {} }; brFinish(s, bi, t.name, st, sc); }); s.phase = 'debrief'; s.done[bi.id] = 1; }
+          else { s.phase = 'play'; delete s.done[bi.id]; } bump(s); }
+        else if (op === 'pkdebrief' || op === 'pkplay') { var pi = itemById(s.itemId); if (!pi || pi.kind !== 'pick') fail('Not Counter Detective'); s.done = s.done || {};
+          if (op === 'pkdebrief') { s.phase = 'debrief'; s.done[pi.id] = 1; } else { s.phase = 'play'; delete s.done[pi.id]; } bump(s); }
+        else if (op === 'card') { s.shown = Number(p.to) < 0 ? 'all' : (s.shown === 'all' ? 'all' : (s.shown || []).concat([Number(p.to)])); bump(s); }
+        else if (op === 'end') { if (s.phase === 'open') reveal(s); s.phase = 'ended'; bump(s); }
+        else if (op === 'reopen') { s.phase = s.activity ? 'reflection' : 'lobby'; if (s.activity) goTo(s, s.idx); else bump(s); }
+        else if (op === 'lobby') { if (s.phase === 'open') reveal(s); s.phase = 'lobby'; s.activity = ''; s.itemId = ''; s.idx = -1; bump(s); }
+        DB.setState(s.runId, s);
+        return { v: s.v };
+      });
+    },
+    award: function (p) {
+      own(p);
+      var s = getState(p.runId);
+      if (!runTeams(DB.getState(p.runId)).some(function (t) { return t.name === p.team; })) fail('Unknown team');
+      return DB.lock(function () {
+        DB.addAward({ runId: s.runId, team: p.team, points: Number(p.points) || 0, reason: String(p.reason || '').slice(0, 60), ts: now() });
+        s = getState(p.runId); s.lbv = (s.lbv || 0) + 1; bump(s); DB.setState(s.runId, s);
+        return { lbv: s.lbv };
+      });
+    },
+    awards: function (p) { own(p); return { awards: DB.getAwards(String(p.runId).toUpperCase()) }; },
+    board: function (p) {
+      var s = getState(p.runId);
+      if (p.lbv !== undefined && p.lbv !== '' && Number(p.lbv) === s.lbv) return { same: true };
+      var b = teamBoard(s.runId); b.lbv = s.lbv; b.phase = s.phase; b.activity = s.activity;
+      var played = {}; DB.items().forEach(function (it) { if ((s.done || {})[it.id]) played[it.activity] = 1; }); b.played = Object.keys(played);
+      var aw = DB.getAwards(s.runId); b.recent = aw.slice(-4).reverse().map(function (a) { return { team: a.team, reason: a.reason, points: a.points }; });
+      b.sprint = aw.some(function (a) { return /sprint/i.test(a.reason); }); b.flip = aw.some(function (a) { return /flip/i.test(a.reason); }); b.wheel = aw.some(function (a) { return /wheel/i.test(a.reason); });
+      return b;
+    },
+    results: function (p) {
+      own(p);
+      var s = getState(p.runId), b = teamBoard(s.runId);
+      var items = DB.items().filter(function (it) { return it.kind === 'question' && (s.done || {})[it.id]; }).map(function (it) {
+        var rv = DB.getReveal(s.runId, it.id) || { counts: {}, answered: 0 };
+        var c = rv.okN !== undefined ? rv.okN : (rv.counts[it.correct] || 0);
+        return { activity: it.activity, label: it.title, round: it.round, correct: it.correct, counts: rv.counts, answered: rv.answered || 0, ok: c };
+      });
+      b.items = items; b.awards = DB.getAwards(s.runId); return b;
+    }
+  };
+
+  return {
+    handle: function (p) {
+      var fn = A[p.action]; if (!fn) fail('Unknown action');
+      return fn(p);
+    }
+  };
+}
+
+/* Recognition medallions (SVG) – United Pharmacy palette */
+const BADGE_DEF = {
+  champion: { c1: '#FFC94A', c2: '#F8991D', label: 'Champion Team', ar: 'الفريق البطل',
+    icon: '<path d="M-14-16h28v8a14 14 0 0 1-28 0z" fill="#fff"/><path d="M-14-12h-7a7 7 0 0 0 7 10M14-12h7a7 7 0 0 1-7 10" stroke="#fff" stroke-width="3.5" fill="none"/><rect x="-3" y="6" width="6" height="7" fill="#fff"/><rect x="-10" y="13" width="20" height="5" rx="2" fill="#fff"/>' },
+  mvp: { c1: '#5CC3F0', c2: '#188CCD', label: 'MVP', ar: 'اللاعب الأعلى نقاطاً',
+    icon: '<path d="M0-19l5.6 11.6 12.7 1.8-9.2 9 2.2 12.7L0 10.1l-11.3 6 2.2-12.7-9.2-9 12.7-1.8z" fill="#fff"/>' },
+  asker: { c1: '#3ED2C3', c2: '#00A99B', label: 'Sharp Asker', ar: 'السائل الذكي',
+    icon: '<circle cx="-4" cy="-4" r="11" stroke="#fff" stroke-width="4.5" fill="none"/><path d="M4 4l11 11" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M-8-6a5 5 0 0 1 5-4" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/>' },
+  screen: { c1: '#4FA9F0', c2: '#223974', label: 'Screen Master', ar: 'خبير القراءات',
+    icon: '<rect x="-17" y="-14" width="34" height="24" rx="5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M2-11l-9 11h7l-3 9 9-12h-7z" fill="#F8991D"/><rect x="-6" y="13" width="12" height="4" rx="2" fill="#fff"/>' },
+  safety: { c1: '#4CC98E', c2: '#1E9E6A', label: 'Safety Hero', ar: 'بطل السلامة',
+    icon: '<path d="M0-19l16 6v9c0 11-7 19-16 23C-9 15-16 7-16-4v-9z" fill="#fff"/><path d="M-7 1l5 5 9-11" stroke="#1E9E6A" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' },
+  sharp: { c1: '#3ED2C3', c2: '#00A99B', label: 'Sharpshooter', ar: 'الأدق – أقل أخطاء',
+    icon: '<circle r="17" fill="none" stroke="#fff" stroke-width="4"/><circle r="9" fill="none" stroke="#fff" stroke-width="4"/><circle r="3" fill="#F8991D"/>' },
+  fast: { c1: '#FFD36A', c2: '#F8991D', label: 'Lightning', ar: 'الأسرع إجابة',
+    icon: '<path d="M4-20L-12 3h10L-5 20 13-5H2z" fill="#fff"/>' },
+  streak: { c1: '#FF9A7A', c2: '#E8532F', label: 'Streak Master', ar: 'أطول سلسلة إجابات صحيحة',
+    icon: '<path d="M0-20c4 8 14 12 14 23a14 14 0 0 1-28 0c0-6 3-9 6-12 0 5 2 8 5 8-2-7 0-13 3-19z" fill="#fff"/><path d="M0 2c3 4 6 6 6 10a6 6 0 0 1-12 0c0-4 3-6 6-10z" fill="#F8991D"/>' },
+  setup: { c1: '#7FB6F5', c2: '#223974', label: 'Setup & Use Pro', ar: 'خبير التركيب والاستخدام',
+    icon: '<path d="M10-18a9 9 0 0 0-10 12L-16 10a4 4 0 0 0 6 6L6 0a9 9 0 0 0 12-10l-6 5-5-1-1-5z" fill="#fff"/>' },
+  resp: { c1: '#5CC3F0', c2: '#188CCD', label: 'Respiratory Pro', ar: 'خبير أجهزة التنفس',
+    icon: '<path d="M-2-19v14c0 3-3 5-6 5" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M2-19v14c0 3 3 5 6 5" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M-6-6c-8 0-13 9-13 18 0 5 4 7 8 5l7-4V-2z" fill="#fff"/><path d="M6-6c8 0 13 9 13 18 0 5-4 7-8 5l-7-4V-2z" fill="#fff"/>' }
+};
+/* Individual recognition shown on the leaderboard: [kind, title, what it rewards, key in board().badges] */
+const BADGE_LIST = [
+  ['mvp', 'MVP', 'أعلى نقاط فردية في اليوم', 'mvp'],
+  ['sharp', 'Sharpshooter', 'أقل أخطاء مع أعلى إجابات صحيحة', 'sharp'],
+  ['fast', 'Lightning', 'أكثر مرة ضمن أسرع 3 إجابات صحيحة', 'fast'],
+  ['streak', 'Streak Master', 'أطول سلسلة إجابات صحيحة متتالية', 'streak'],
+  ['setup', 'Setup & Use Pro', 'أكثر إجابات صحيحة في أسئلة التركيب والاستخدام', 'setup'],
+  ['resp', 'Respiratory Pro', 'أكثر إجابات صحيحة في مميزات أجهزة التنفس', 'resp']
+];
+function badgeSVG(kind, size) {
+  const b = BADGE_DEF[kind] || BADGE_DEF.mvp, id = 'g' + kind + Math.random().toString(36).slice(2, 7);
+  return `<svg viewBox="-60 -60 120 140" width="${size}" height="${Math.round(size * 140 / 120)}" role="img" aria-label="${b.label}">
+  <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${b.c1}"/><stop offset="1" stop-color="${b.c2}"/></linearGradient></defs>
+  <path d="M-30 30l-14 46 16-8 10 14 12-44z" fill="${b.c2}"/><path d="M30 30l14 46-16-8-10 14-12-44z" fill="${b.c2}"/>
+  <path d="M-30 30l-14 46 16-8 10 14 12-44z" fill="#000" opacity=".15"/>
+  ${Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return `<circle cx="${(52 * Math.cos(a)).toFixed(1)}" cy="${(52 * Math.sin(a)).toFixed(1)}" r="8" fill="url(#${id})"/>`; }).join('')}
+  <circle r="52" fill="url(#${id})"/><circle r="42" fill="#fff" opacity=".95"/><circle r="36" fill="#223974"/>
+  <circle r="36" fill="none" stroke="url(#${id})" stroke-width="2.5"/>
+  <g transform="scale(1.05)">${b.icon}</g></svg>`;
+}
+
+const SEED = {"teams": [{"name": "Falcons", "color": "#E8532F"}, {"name": "Oasis", "color": "#188CCD"}, {"name": "Pearls", "color": "#00A99B"}, {"name": "Palms", "color": "#F8991D"}], "activities": [{"key": "cdsugar", "title": "Counter Detective · Diabetes", "sub": "Breakout rooms – every group recommends the best diabetes device for the same 4 customers", "color": "#00A99B"}, {"key": "cdbp", "title": "Counter Detective · Blood Pressure", "sub": "Breakout rooms – every group recommends the best BP monitor for the same 4 customers", "color": "#188CCD"}, {"key": "radar", "title": "Device Radar", "sub": "Final review – 11 respiratory + 9 setup & use questions (CGM & insulin pumps), 30 s each", "color": "#F8991D"}], "presets": [{"reason": "Best reflection answer", "points": 50}, {"reason": "Teach-back bonus", "points": 100}, {"reason": "Best team debrief", "points": 100}], "items": [{"activity": "cdsugar", "kind": "pick", "round": "Diabetes", "title": "Counter Detective – Diabetes devices", "customer": "", "reply": "", "stem": "4 customer profiles: recommend the best diabetes device for each one from the Mini Pharmacy and justify it with one feature → benefit sentence.", "screen": {"v": 5, "cat": "سكر", "cases": [{"p": "khalid", "name": "خالد", "cat": "سكر", "profile": "ابن يشتري جهاز سكر لوالده (74 سنة): نظره ضعيف، متعلّم ويفهم الإنجليزية، ويريد أن يقيس بنفسه.", "device": "EASYMAX Voice", "feature": "دعم صوتي: توجيهات مسموعة أثناء خطوات القياس، وينطق النتيجة بوضوح مع إمكانية إعادة سماعها", "why": "ضعف النظر يجعل الشاشة عائقًا، والنطق باللغة الإنجليزية يناسب والدًا متعلّمًا يفهمها، فيقيس ويعرف نتيجته بنفسه."}, {"p": "abu_khalid", "name": "أبو خالد", "cat": "سكر", "profile": "رجل عمره 77 سنة عنده رعاش (باركنسون)، يتعب في إدخال الشريط ووضع نقطة الدم، ولا يعرف إن كانت القراءة ضمن المعدل.", "device": "Accu-Chek Instant", "feature": "منفذ موجَّه للشريط، ومساحة واسعة لنقطة الدم على الحافة الصفراء، وزر لطرد الشريط، ومؤشر ألوان (أزرق: أعلى · أخضر: ضمن · أحمر: أقل من النطاق)", "why": "الرعاش يجعل الشريط ونقطة الدم أصعب خطوة؛ المنفذ الموجَّه والمساحة الواسعة يحلانها، ومؤشر الألوان يجيب عن سؤاله: هل القراءة جيدة؟"}, {"p": "reem", "name": "ريم", "cat": "سكر", "profile": "أم لطفل (9 سنوات) شُخّص بالسكري النوع الأول وبدأ الأنسولين؛ يسبح ويكره الوخز، وتخاف أن يهبط السكر أثناء التمرين دون أن تعرف، والطبيب نصح بمتابعة مستمرة من الجوال.", "device": "TouchCare Nano CGM", "feature": "حساس نحيف يُستبدل كل 14 يومًا ومرسل قابل للشحن، يرسل قراءة كل دقيقتين لتطبيق EasySense، وتنبيهات تنبؤية حتى 30 دقيقة قبل الارتفاع أو الهبوط، ومقاوم للماء", "why": "الأم تريد أن تعرف قبل الهبوط، والتنبيه التنبؤي حتى 30 دقيقة يعطيها هذا الوقت؛ والقراءة كل دقيقتين على الجوال مع مقاومة الماء تناسب طفلًا يسبح ويكره الوخز – بعد موافقة طبيبه."}, {"p": "lama", "name": "لمى", "cat": "سكر", "profile": "معلمة (27 سنة) بسكري النوع الأول؛ فريق السكر قرّر بدء مضخة أنسولين وسيضبطها، وهي تستخدم Nano CGM ولا تريد أنبوبًا ظاهرًا.", "device": "TouchCare Nano System", "feature": "مضخة لاصقة صغيرة جدًا بلا أنابيب (Tubeless Patch Pump)، متكاملة مع حساس Nano CGM وتقنية APGO® للضخ الآلي، وتُدار عبر تطبيق Easy Patch أو وحدة PDM", "why": "لا أنبوب يعلق أو يظهر أثناء العمل، وتتكامل مع الحساس الذي تستخدمه وتتابعه من الجوال؛ والإعدادات والتدريب مع فريق السكر."}], "devs": [{"d": "Accu-Chek Instant", "f": ["Target Range Indicator — Blue = above · Green = within · Red = below the range", "Wide Dosing Area — touch the drop anywhere along the yellow edge", "Large backlit display", "mySugr app"]}, {"d": "OneTouch Select Plus Flex", "f": ["ColourSure Technology — an arrow points to the colour bar: Blue = below · Green = within · Red = above (opposite of Accu-Chek Instant)", "Bluetooth + OneTouch Reveal app"]}, {"d": "EASYMAX Voice", "f": ["Voice instructions during use", "Speaks the test result"]}, {"d": "TouchCare Nano CGM", "f": ["Up to 14 days per sensor · automatic reading every 2 minutes — no scanning", "Sensor + separate transmitter — reusable & rechargeable", "Alert up to 30 min before glucose reaches the limit (per the settings)", "Works with a compatible Medtrum pump"]}, {"d": "HiPPO H1 CGM", "f": ["Up to 14 days · automatic reading every 3 minutes to the HiPPO H1 app", "All-in-one design: sensor + transmitter in one unit", "Sharing via HiPPO Digital Platform", "For Type 1 or Type 2 diabetes — including pregnancy — age 3 years and above"]}, {"d": "TouchCare Nano System", "f": ["Patch pump + Nano CGM", "Reservoir up to 200 U · pump base reusable up to 4 years · reservoir patch replaced every 3–5 days", "APGO® automated delivery", "EasyPatch app control · EasyFollow sharing"]}, {"d": "MiniMed 780G", "f": ["SmartGuard™ — every 5 min, 24 hours, even during sleep", "Temporary Target 150 mg/dL", "Bolus Meal Safe™", "CareLink™ Connect"]}]}, "opts": {}, "correct": "", "diff": 1, "explanation": "", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "id": "CS-01", "order": 1}, {"activity": "cdbp", "kind": "pick", "round": "Blood pressure", "title": "Counter Detective – Blood-pressure monitors", "customer": "", "reply": "", "stem": "4 customer profiles: recommend the best blood-pressure monitor for each one from the Mini Pharmacy and justify it with one feature → benefit sentence.", "screen": {"v": 5, "cat": "ضغط", "cases": [{"p": "salman", "name": "سلمان", "cat": "ضغط", "profile": "زوج يشتري جهاز ضغط لزوجته الحامل (الشهر السادس)؛ الطبيبة طلبت متابعة دقيقة في البيت.", "device": "Microlife B2 Basic", "feature": "معتمد سريريًا للفئات الخاصة: الحمل وتسمّم الحمل، والسكري، وأمراض الكلى، والسمنة، ومن 12 سنة فأكثر", "why": "الحامل تحتاج جهازًا معتمدًا سريريًا لحالتها؛ عدد القراءات في الذاكرة ليس الأولوية هنا."}, {"p": "abu_saad", "name": "أبو سعد", "cat": "ضغط", "profile": "رب أسرة من 4 أشخاص يستخدمون جهازًا واحدًا؛ الطبيب غيّر دواء الوالدة ويريد متوسط قراءاتها الصباحية.", "device": "Beurer BM 27", "feature": "ذاكرة مستقلة لـ 4 مستخدمين (30 قراءة لكل مستخدم دون اختلاط)، وحساب متوسط قراءات الصباح والمساء لآخر 7 أيام", "why": "أربعة مستخدمين يحتاجون ملفات منفصلة، وطبيب الوالدة يحتاج متوسط الصباح بعد تغيير الدواء."}, {"p": "abu_nasser", "name": "أبو ناصر", "cat": "ضغط", "profile": "رجل مسن يعيش مع زوجته؛ يقيسان الضغط مرتين يوميًا، وجهازهما القديم كان يؤلم الذراع، ويريدان حفظ قراءات شهرين للطبيب.", "device": "Granzia Astro Pro", "feature": "يقيس أثناء النفخ (Ascending Measurement)، وذاكرة كبيرة حتى 500 قراءة إجمالية مشتركة بين مستخدمَين", "why": "القياس أثناء النفخ لا يحتاج غالبًا أن تُنفخ الكفّة لضغط عالٍ ثم تُفرَّغ، فيكون أريح للذراع؛ و500 قراءة مشتركة تكفي مستخدمَين يقيسان مرتين يوميًا لشهرين (حوالي 240 قراءة)."}, {"p": "faisal", "name": "فيصل", "cat": "ضغط", "profile": "مدرّب رياضي (25 سنة) يتابع ارتفاعًا بسيطًا بطلب الطبيب؛ يسافر كثيرًا، وعنده إصابة في الذراع تجعل كفّة الذراع صعبة.", "device": "Rossmax S150", "feature": "جهاز رسغ صغير وسهل الحمل، بتقنية Smart Sense التي تنبّه للحركة أثناء القياس", "why": "إصابة الذراع تجعل كفّة الذراع صعبة، والسفر يحتاج جهازًا صغيرًا؛ ومع الرسغ لا بد من الوضعية الصحيحة: الرسغ بمستوى القلب وثابت."}], "devs": [{"d": "Microlife B2 Basic", "f": ["IHB — Irregular Heartbeat Detection", "Gentle+", "Washable soft cuff 22–42 cm · Cuff Fit Check", "Clinical validation documented by the company (age 12+)"]}, {"d": "Beurer BM 27", "f": ["4 users · 30 readings each", "Morning & evening averages over 7 days", "Irregular pulse alert", "Scan & Save"]}, {"d": "Granzia Astro Pro", "f": ["Ascending Measurement System", "500 readings in total, shared between users", "Last-3 average", "Critical Reading Alert"]}, {"d": "Rossmax S150", "f": ["Wrist monitor", "Smart Sense Technology", "Movement Detection", "90 readings memory · last-3 average"]}]}, "opts": {}, "correct": "", "diff": 1, "explanation": "", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "id": "CB-01", "order": 1}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Nebuliser · particle size", "customer": "", "reply": "", "stem": "أين تترسّب جزيئات الرذاذ الأكبر من 5 ميكرون؟", "screen": {"time": 30}, "opts": {"A": {"t": "في الرئتين", "img": ""}, "B": {"t": "في الدم", "img": ""}, "C": {"t": "في الأنف والحلق (المجاري التنفسية العليا)", "img": ""}, "D": {"t": "لا تترسّب", "img": ""}}, "correct": "C", "diff": 2, "explanation": "> 5 µm → upper airways (nose and throat); 0.5–5 µm → lower airways and lungs – important in asthma and COPD.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-13", "id": "DR-01", "order": 1}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "What goes in the medicine cup?", "customer": "", "reply": "", "stem": "ماذا يضع المريض في كوب الدواء (Medicine cup) في جهاز البخار؟", "screen": {"time": 30}, "opts": {"A": {"t": "الدواء السائل الموصوف له (مثل موسّع الشعب أو الكورتيزون) حسب الوصفة", "img": ""}, "B": {"t": "ماءً ساخنًا ليخرج البخار", "img": ""}, "C": {"t": "أي بخاخ لديه يفرغه في الكوب", "img": ""}, "D": {"t": "زيوتًا عطرية لفتح مجرى التنفس", "img": ""}}, "correct": "A", "diff": 1, "explanation": "A nebuliser turns liquid medicine into a fine mist for the airways and lungs: bronchodilators, corticosteroids or others (e.g. some inhaled antibiotics or mucolytics) – always per the case and the prescribed medicine.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-14", "id": "DR-02", "order": 2}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Operating cycle · NEB 210", "customer": "", "reply": "", "stem": "ما دورة التشغيل المذكورة لجهاز Microlife NEB 210؟", "screen": {"time": 30}, "opts": {"A": {"t": "10 دقائق تشغيل ثم 10 دقائق راحة", "img": ""}, "B": {"t": "ساعتان متواصلتان", "img": ""}, "C": {"t": "بدون أي حد", "img": ""}, "D": {"t": "30 دقيقة تشغيل ثم 30 دقيقة راحة", "img": ""}}, "correct": "D", "diff": 1, "explanation": "NEB 210 operating cycle: 30 min on / 30 min off. Whichever device we choose, make sure the patient can assemble and use it correctly.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-16", "id": "DR-03", "order": 3}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Oxygen safety", "customer": "", "reply": "", "stem": "أي عبارة صحيحة عن الأكسجين؟", "screen": {"time": 30}, "opts": {"A": {"t": "الأكسجين يحترق، فلا يُشغَّل الجهاز", "img": ""}, "B": {"t": "الأكسجين لا يحترق، لكنه يجعل النار تشتعل أسرع وأقوى", "img": ""}, "C": {"t": "التدخين بجانبه مسموح إذا كان التدفق قليلًا", "img": ""}, "D": {"t": "البخور بجانبه لا يضر", "img": ""}}, "correct": "B", "diff": 1, "explanation": "Oxygen supports combustion: no smoking near the device or the patient; away from flames and heat (candles, incense, gas stoves).", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-17", "id": "DR-04", "order": 4}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Where to put the concentrator", "customer": "", "reply": "", "stem": "أين يضع المريض جهاز الأكسجين في البيت؟", "screen": {"time": 30}, "opts": {"A": {"t": "داخل خزانة مغلقة لتقليل الصوت", "img": ""}, "B": {"t": "بجانب المطبخ ليكون قريبًا من الأسرة", "img": ""}, "C": {"t": "في مكان جيد التهوية، بعيدًا عن الشرر والحرارة، والخرطوم غير مثني ولا مسدود", "img": ""}, "D": {"t": "تحت السرير حتى لا يأخذ مساحة", "img": ""}}, "correct": "C", "diff": 1, "explanation": "Well-ventilated place, away from sparks or high heat; tubing not kinked or blocked so the oxygen reaches the patient; clean and change filters per the manufacturer.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-18", "id": "DR-05", "order": 5}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Power cut", "customer": "", "reply": "", "stem": "مريض يستخدم جهاز أكسجين ثابتًا في البيت يسأل: «وماذا لو انقطعت الكهرباء؟»", "screen": {"time": 30}, "opts": {"A": {"t": "يخطط من الآن لمصدر أكسجين احتياطي أو مصدر كهرباء بديل حسب خطته العلاجية", "img": ""}, "B": {"t": "لا يحتاج شيئًا، فالجهاز يكمل وحده", "img": ""}, "C": {"t": "يرفع التدفق قبل الانقطاع ليخزّن الأكسجين", "img": ""}, "D": {"t": "يستخدم جهاز البخار بدلًا منه حتى تعود الكهرباء", "img": ""}}, "correct": "A", "diff": 2, "explanation": "A stationary concentrator runs on electricity. Plan a backup in advance – backup oxygen supply or an alternative power source, per the treatment plan.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-19", "id": "DR-06", "order": 6}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Alarm · 8F-5A", "customer": "", "reply": "", "stem": "جهاز Yuwell 8F-5A أطلق إنذار انخفاض تركيز الأكسجين. ما أول خطوة؟", "screen": {"time": 30}, "opts": {"A": {"t": "يرفع التدفق إلى 5", "img": ""}, "B": {"t": "يتجاهل الإنذار", "img": ""}, "C": {"t": "يغطّي الجهاز", "img": ""}, "D": {"t": "يراجع الخرطوم والفلاتر ومكان الجهاز ونوع الإنذار في الكتيّب، ويتواصل إذا استمر – دون تغيير التدفق", "img": ""}}, "correct": "D", "diff": 2, "explanation": "8F-5A has audible and visual alarms (power failure, low oxygen concentration, pressure, compressor). Check tubing, filters and ventilation; flow stays as prescribed.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-21", "id": "DR-07", "order": 7}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Ramp", "customer": "", "reply": "", "stem": "ما وظيفة خاصية الـ Ramp في جهاز الـ CPAP؟", "screen": {"time": 30}, "opts": {"A": {"t": "ترفع الضغط إلى أقصى حد", "img": ""}, "B": {"t": "تبدأ بضغط منخفض وتزيده تدريجيًا حتى ينام المريض", "img": ""}, "C": {"t": "تُطفئ جهاز الترطيب", "img": ""}, "D": {"t": "تقيس نسبة الـ SpO₂", "img": ""}}, "correct": "B", "diff": 1, "explanation": "Ramp starts at a lower pressure and rises gradually to the set level, helping the patient adapt at the start of sleep (adjustable 0–45 min on YH-825).", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-22", "id": "DR-08", "order": 8}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Dry nose & mouth · CPAP", "customer": "", "reply": "", "stem": "مريض يستخدم YH-550 ويشتكي من جفاف الأنف والفم أثناء النوم. ماذا تقترح؟", "screen": {"time": 30}, "opts": {"A": {"t": "يوقف الجهاز بضعة أيام", "img": ""}, "B": {"t": "يرفع الضغط بنفسه", "img": ""}, "C": {"t": "يستخدم المرطّب المدمج (Heated Humidifier) ويضبط مستواه من 0 إلى 6", "img": ""}, "D": {"t": "يزيل الفلتر ليدخل هواء أكثر", "img": ""}}, "correct": "C", "diff": 1, "explanation": "The heated humidifier moistens the air → less dry nose and mouth; adjustable levels 0–6. Pressure stays as prescribed.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-23", "id": "DR-09", "order": 9}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "Leak reminder · YH-550", "customer": "", "reply": "", "stem": "جهاز YH-550 أطلق تنبيهًا صوتيًا لتسرّب الهواء. ماذا يفعل المريض؟", "screen": {"time": 30}, "opts": {"A": {"t": "يراجع القناع والوصلات", "img": ""}, "B": {"t": "يرفع الضغط", "img": ""}, "C": {"t": "يُغلق التنبيه", "img": ""}, "D": {"t": "يُطفئ المرطّب", "img": ""}}, "correct": "A", "diff": 1, "explanation": "The Sound Reminder for abnormal air leak prompts the patient to check the mask and connections. Pressure is set by the physician.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-24", "id": "DR-10", "order": 10}, {"activity": "radar", "kind": "question", "round": "Respiratory devices", "title": "True or false · YH-825 modes", "customer": "", "reply": "", "stem": "صح أم خطأ: يستطيع مريض YH-825 أن يختار وضع التشغيل (CPAP، S، T، ST، VGPS) بنفسه حسب راحته.", "screen": {"time": 30}, "opts": {"A": {"t": "صح", "img": ""}, "B": {"t": "خطأ", "img": ""}}, "correct": "B", "diff": 1, "explanation": "False. YH-825 has 5 operating modes, selected and set by the physician only – per the patient's condition. Our role: mask fit, filter, reminders and data.", "fab": {}, "refer": "", "badge": "resp", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-26", "id": "DR-11", "order": 11}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "CGM trend arrow", "customer": "", "reply": "", "stem": "ماذا يعني السهم ↓ بجانب قراءة الـ CGM؟", "screen": {"time": 30}, "opts": {"A": {"t": "السكر ثابت", "img": ""}, "B": {"t": "السكر يرتفع", "img": ""}, "C": {"t": "الحساس منفصل", "img": ""}, "D": {"t": "السكر ينخفض", "img": ""}}, "correct": "D", "diff": 1, "explanation": "Besides the number, a CGM shows trend arrows: → stable · ↑ rising · ↓ falling. Trends help the patient and physician see the effect of meals, activity and medication.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-02", "id": "DR-12", "order": 12}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Sensor site · HiPPO H1", "customer": "", "reply": "", "stem": "عميل اشترى HiPPO H1. ما المكان المعتمد لتركيب الحساس؟", "screen": {"time": 30}, "opts": {"A": {"t": "البطن حول السرّة", "img": ""}, "B": {"t": "الجزء الخلفي الخارجي من أعلى الذراع", "img": ""}, "C": {"t": "مقدمة الفخذ", "img": ""}, "D": {"t": "أسفل الظهر", "img": ""}}, "correct": "B", "diff": 1, "explanation": "HiPPO H1 site: back-outer part of the upper arm (per the manufacturer). The site differs by device and age – always follow the manufacturer's site advice.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-03", "id": "DR-13", "order": 13}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Applying the sensor", "customer": "", "reply": "", "stem": "قبل تركيب حساس الـ CGM، أي نصيحة صحيحة؟", "screen": {"time": 30}, "opts": {"A": {"t": "على جلد نظيف وجاف، بعيدًا عن الجلد المتهيّج أو المجروح وعن أماكن الضغط والاحتكاك", "img": ""}, "B": {"t": "يدهن كريمًا مرطبًا قبلها ليلتصق أفضل", "img": ""}, "C": {"t": "تحت حزام البنطال ليكون مخفيًا", "img": ""}, "D": {"t": "أي مكان مريح له، فالمكان لا يفرق", "img": ""}}, "correct": "A", "diff": 1, "explanation": "Clean, dry skin; avoid irritated or injured skin; avoid areas with constant pressure or friction; follow the manufacturer's skin-prep and site advice.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-04", "id": "DR-14", "order": 14}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Sensor keeps coming off", "customer": "", "reply": "", "stem": "حساس الـ CGM يسقط في كل مرة بعد الرياضة والعرق. بماذا تنصحه؟", "screen": {"time": 30}, "opts": {"A": {"t": "يتوقف عن الرياضة حتى ينتهي الحساس", "img": ""}, "B": {"t": "يدهن الجلد بكريم قبل التركيب", "img": ""}, "C": {"t": "يراجع طريقة التركيب والمكان، ويستخدم طرق التثبيت التي توصي بها الشركة", "img": ""}, "D": {"t": "يغيّر الحساس كل يوم", "img": ""}}, "correct": "C", "diff": 1, "explanation": "Sweat and activity affect the adhesive. Keeps coming off? Review the application and the site, and follow the manufacturer's securing methods.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-05", "id": "DR-15", "order": 15}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Day 14 · TouchCare Nano", "customer": "", "reply": "", "stem": "انتهت 14 يومًا على حساس TouchCare Nano. ماذا يغيّر؟", "screen": {"time": 30}, "opts": {"A": {"t": "يغيّر الحساس فقط، ويحتفظ بالـ Transmitter ويشحنه", "img": ""}, "B": {"t": "يرمي الوحدة كاملة (الحساس والـ Transmitter)", "img": ""}, "C": {"t": "يغيّر الـ Transmitter فقط ويكمل بنفس الحساس", "img": ""}, "D": {"t": "لا يغيّر شيئًا، فالحساس يكمل شهرًا", "img": ""}}, "correct": "A", "diff": 1, "explanation": "TouchCare Nano: new sensor every 14 days; the transmitter is separate, reusable and rechargeable. HiPPO H1 is all-in-one – the whole unit is replaced after 14 days.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-06", "id": "DR-16", "order": 16}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Reservoir patch · TouchCare Nano", "customer": "", "reply": "", "stem": "مضخة TouchCare Nano: كل كم يومًا يُغيَّر الـ Reservoir Patch؟", "screen": {"time": 30}, "opts": {"A": {"t": "كل يوم", "img": ""}, "B": {"t": "كل 14 يومًا مع الحساس", "img": ""}, "C": {"t": "كل 4 سنوات", "img": ""}, "D": {"t": "كل 3 أيام", "img": ""}}, "correct": "D", "diff": 1, "explanation": "Reservoir patch (insulin reservoir + delivery part, up to 200 U) is replaced every 3 days. The pump base is kept – reusable up to 4 years. The Nano CGM sensor lasts up to 14 days.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-08", "id": "DR-17", "order": 17}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Which insulin in the pump?", "customer": "", "reply": "", "stem": "مستخدم مضخة يسأل: «هل أستطيع تعبئة المضخة بأي إنسولين لدي في البيت؟»", "screen": {"time": 30}, "opts": {"A": {"t": "نعم، أي إنسولين يصلح", "img": ""}, "B": {"t": "إنسولين طويل المفعول ليغطي اليوم كله", "img": ""}, "C": {"t": "فقط نوع وتركيز الإنسولين المعتمد للجهاز – غالبًا سريع المفعول", "img": ""}, "D": {"t": "خليط من السريع والطويل في نفس الخزان", "img": ""}}, "correct": "C", "diff": 2, "explanation": "Only the insulin type and concentration approved for the device. Most pumps use rapid-acting insulin only – for both basal and bolus (TouchCare Nano: designed for rapid-acting insulin).", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-09", "id": "DR-18", "order": 18}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Pump alarm", "customer": "", "reply": "", "stem": "مضخة الإنسولين أطلقت إنذار انسداد والسكر يرتفع. ما التصرف الصحيح؟", "screen": {"time": 30}, "opts": {"A": {"t": "يتجاهل الإنذار", "img": ""}, "B": {"t": "يتبع تعليمات الإنذار وخطة الطوارئ من فريقه الطبي، ويقيس السكر، ويتواصل مع الفريق", "img": ""}, "C": {"t": "يضاعف الجرعة الأساسية", "img": ""}, "D": {"t": "يفك المضخة ويكمل يومه", "img": ""}}, "correct": "B", "diff": 2, "explanation": "Interrupted delivery can quickly raise glucose, because the pump uses rapid-acting insulin only. Follow the alarm guidance and the care team's backup plan.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-11", "id": "DR-19", "order": 19}, {"activity": "radar", "kind": "question", "round": "Setup & use", "title": "Pump backup plan", "customer": "", "reply": "", "stem": "مستخدم مضخة يقول: «لدي قلم إنسولين احتياطي، فأنا جاهز إذا توقفت المضخة». بماذا ترد؟", "screen": {"time": 30}, "opts": {"A": {"t": "نعم، القلم وحده يكفي", "img": ""}, "B": {"t": "لا يحتاج احتياطًا، فالمضخة لا تتوقف", "img": ""}, "C": {"t": "يعود إلى الحقن نهائيًا ليرتاح", "img": ""}, "D": {"t": "يحتاج خطة مكتوبة من فريقه الطبي: متى وكيف يستخدم الحقن، والجرعات، وقياس السكر والكيتونات", "img": ""}}, "correct": "D", "diff": 2, "explanation": "A spare pen alone isn't enough – he must know when and how to use it. Written backup plan from the care team: injection technique, doses and timing, glucose and ketone testing.", "fab": {}, "refer": "", "badge": "setup", "cards": [], "tip": [], "persona": "", "time": 30, "src": "DR-12", "id": "DR-20", "order": 20}], "personas": {"abu_saad": {"ar": "أبو سعد", "en": "Abu Saad", "age": 40, "gender": "m", "look": {"skin": "#C68E62", "head": "ghutra_red", "beard": "short", "glasses": false, "shirt": "#FFFFFF"}}, "faisal": {"ar": "فيصل", "en": "Faisal", "age": 25, "gender": "m", "look": {"skin": "#B9825A", "head": "none", "beard": "short", "glasses": false, "shirt": "#188CCD"}}, "yazeed": {"ar": "يزيد", "en": "Yazeed", "age": 22, "gender": "m", "look": {"skin": "#C99267", "head": "none", "beard": "none", "glasses": true, "shirt": "#F8991D"}}, "abu_khalid": {"ar": "أبو خالد", "en": "Abu Khalid", "age": 77, "gender": "m", "look": {"skin": "#B88160", "head": "ghutra_white", "beard": "white", "glasses": true, "shirt": "#FFFFFF"}}, "khalid": {"ar": "خالد", "en": "Khalid", "age": 38, "gender": "m", "look": {"skin": "#B47A52", "head": "ghutra_red", "beard": "full", "glasses": false, "shirt": "#FFFFFF"}}, "abu_nasser": {"ar": "أبو ناصر", "en": "Abu Nasser", "age": 68, "gender": "m", "look": {"skin": "#A87250", "head": "ghutra_white", "beard": "white", "glasses": false, "shirt": "#E9E4D8"}}, "majed": {"ar": "ماجد", "en": "Majed", "age": 50, "gender": "m", "look": {"skin": "#B37B55", "head": "ghutra_red", "beard": "short", "glasses": true, "shirt": "#FFFFFF"}}, "salman": {"ar": "سلمان", "en": "Salman", "age": 48, "gender": "m", "look": {"skin": "#A9734D", "head": "none", "beard": "full", "glasses": false, "shirt": "#223974"}}, "abdullah": {"ar": "عبدالله", "en": "Abdullah", "age": 55, "gender": "m", "look": {"skin": "#BC8459", "head": "ghutra_white", "beard": "short", "glasses": false, "shirt": "#FFFFFF"}}, "noura": {"ar": "نورة", "en": "Noura", "age": 30, "gender": "f", "look": {"skin": "#D29C74", "head": "hijab", "hijab": "#7A4E8C", "glasses": false, "shirt": "#7A4E8C"}}, "umm_fahad": {"ar": "أم فهد", "en": "Umm Fahad", "age": 60, "gender": "f", "look": {"skin": "#C18A63", "head": "hijab", "hijab": "#1E1E2A", "glasses": true, "shirt": "#1E1E2A"}}, "hafsa": {"ar": "حفصة", "en": "Hafsa", "age": 45, "gender": "f", "look": {"skin": "#C58F66", "head": "hijab", "hijab": "#00A99B", "glasses": false, "shirt": "#00A99B"}}, "reem": {"ar": "ريم", "en": "Reem", "age": 33, "gender": "f", "look": {"skin": "#CF9A70", "head": "hijab", "hijab": "#E8532F", "glasses": false, "shirt": "#E8532F"}}, "umm_yousef": {"ar": "أم يوسف", "en": "Umm Yousef", "age": 35, "gender": "f", "look": {"skin": "#C7916A", "head": "hijab", "hijab": "#188CCD", "glasses": false, "shirt": "#188CCD"}}, "lama": {"ar": "لمى", "en": "Lama", "age": 27, "gender": "f", "look": {"skin": "#D6A27A", "head": "hijab", "hijab": "#F8991D", "glasses": false, "shirt": "#F8991D"}}}};
+</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const params = new URLSearchParams(location.search);
+if (window.MD_CONFIG) Object.assign(CONFIG, window.MD_CONFIG);
+const DEMO = (!CONFIG.API_URL && !Object.keys(CONFIG.BACKENDS || {}).length) || params.get('demo') === '1';
+const apiUrl = id => { const B = CONFIG.BACKENDS || {}, k = String(id || '').split('-')[0].toUpperCase(); return B[k] || CONFIG.API_URL || Object.values(B)[0]; };
+const JOURNEY = [
+  ['REVIEW', 'Device Wheel', 'wheel'], ['RECOMMEND', 'Counter Detective · Diabetes', 'cdsugar'], ['RECOMMEND', 'Counter Detective · BP', 'cdbp'], ['REVIEW + USE', 'Device Radar', 'radar']
+];
+function readDemo() { try { return JSON.parse(localStorage.getItem('mdgd_demo_v1')); } catch (e) { return null; } }
+let ENG = null;
+if (DEMO) {
+  const DB = {
+    lock: f => f(), config: () => ({}), teams: () => SEED.teams, presets: () => SEED.presets, activities: () => SEED.activities, items: () => SEED.items,
+    getState: id => { const D = readDemo(); return D && D.states[id] ? D.states[id] : null; },
+    getPlayers: id => { const D = readDemo(); return D ? (D.players[id] || []) : []; },
+    getAwards: id => { const D = readDemo(); return D ? (D.awards[id] || []) : []; },
+    getToken: () => null
+  };
+  ENG = makeEngine(DB);
+}
+async function api(p) {
+  if (DEMO) { try { return Object.assign({ ok: true }, ENG.handle(p)); } catch (e) { throw new Error(e.message); } }
+  const r = await fetch(apiUrl(p.runId) + '?' + new URLSearchParams(Object.assign({}, p, { _: Date.now() })));
+  const j = await r.json(); if (!j.ok) throw new Error(j.error); return j;
+}
+function askCode(err) {
+  $('#app').innerHTML = `<div class="join">${DEMO ? '<div class="demo">Demo: shows the demo session played on the game pages in this browser.</div>' : ''}<div class="title"><small>MEDICAL DEVICES · SYNC SESSION</small>Leaderboard</div>
+    <form id="f"><input id="c" placeholder="MD-001" aria-label="Session code" autocomplete="off" required><button class="go">Show standings</button></form>${err ? `<p style="color:#ff8a7a;font-weight:700">${esc(err)}</p>` : ''}</div>`;
+  $('#f').onsubmit = e => { e.preventDefault(); const c = $('#c').value.trim().toUpperCase(); if (c) location.search = '?run=' + encodeURIComponent(c) + (params.get('demo') === '1' ? '&demo=1' : ''); };
+}
+let prevRank = {}, prevScore = {}, lbv = '';
+function countUp(el, to) {
+  const from = Number(el.dataset.v || 0); el.dataset.v = to; if (from === to) { el.textContent = to; return; }
+  const t0 = performance.now(), d = 900; const st = t => { const k = Math.min(1, (t - t0) / d); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(st); }; requestAnimationFrame(st);
+}
+function shell(id) {
+  $('#app').innerHTML = `${DEMO ? '<div class="demo">Demo mode – reading the demo session from this browser.</div>' : ''}
+  <div class="top"><img id="logo" alt="" hidden><div class="title"><small>MEDICAL DEVICES · SYNC SESSION</small>Team Standings</div><div class="sp"></div><span class="chip">Session <span class="code">${esc(id)}</span></span><button class="fs" id="snd" title="Sound on / off">🔊</button><a class="fs" href="index.html" style="text-decoration:none;display:inline-flex;align-items:center">🏠 Index</a><button class="fs" id="fs">⛶ Full screen</button></div>
+  <div class="journey" id="journey"></div>
+  <div class="grid"><div class="panel"><div class="final">🏆 FINAL STANDINGS 🏆</div><div class="podium" id="podium"></div><div class="rows" id="rows"></div></div>
+  <div class="side"><div class="panel"><h2>⭐ Top players</h2><div id="mvp"></div></div><div class="panel"><h2>🎖️ Badges · individual recognition</h2><div id="badges"></div></div><div class="panel"><h2>➕ Latest team awards</h2><div class="feed" id="feed"></div></div></div></div>`;
+  const l = $('#logo'); l.onload = () => l.hidden = false; if (CONFIG.LOGO) l.src = CONFIG.LOGO;
+  $('#fs').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} };
+  { const sb = $('#snd'); if (sb) sb.onclick = () => { SND_ON = !SND_ON; sb.textContent = SND_ON ? '🔊' : '🔇'; if (SND_ON) snd('tick'); }; }
+}
+let SND_ON = true, AC = null, LEADER = '';
+function snd(kind) {
+  if (!SND_ON) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+    const notes = kind === 'lead' ? [[523, 0], [659, .12], [784, .24], [1047, .4], [784, .62], [1047, .74]] : [[784, 0], [1047, .1]];
+    notes.forEach(([f, t]) => { const o = AC.createOscillator(), g = AC.createGain(), t0 = AC.currentTime + t; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.16, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .3); o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + .35); });
+  } catch (e) {}
+}
+function render(b) {
+  const lead = b.teams[0] && b.teams[0].score > 0 ? b.teams[0].team : ''; if (LEADER && lead && lead !== LEADER) snd('lead'); else if (LEADER) snd('tick'); LEADER = lead || LEADER;
+  document.body.classList.toggle('ended', b.phase === 'ended');
+  const played = new Set(b.played || []); if (b.wheel) played.add('wheel');
+  $('#journey').innerHTML = JOURNEY.map(([st, t, k], i) => `<div class="st ${played.has(k) ? 'done' : ''} ${b.activity === k && b.phase !== 'ended' ? 'now' : ''}"><b>${i + 1} · ${st}</b><span>${esc(t)}</span></div>`).join('');
+  const T = b.teams, top = T.slice(0, 3), order = [top[1], top[0], top[2]], cls = ['p2', 'p1', 'p3'];
+  const pod = $('#podium');
+  if (!pod.children.length) pod.innerHTML = order.map((t, i) => `<div class="pod ${cls[i]}"><div class="medal">${[2, 1, 3][i]}</div><div class="name"><i></i><span></span></div><div class="pts"><span>0</span><small>points</small></div><div class="block"></div></div>`).join('');
+  order.forEach((t, i) => {
+    const el = pod.children[i]; if (!t) { el.style.visibility = 'hidden'; return; } el.style.visibility = '';
+    el.style.setProperty('--c', t.color); el.querySelector('.name span').textContent = t.team;
+    countUp(el.querySelector('.pts span'), t.score); el.querySelector('.block').textContent = [2, 1, 3][i];
+  });
+  const max = Math.max(1, ...T.map(t => t.score));
+  $('#rows').innerHTML = T.slice(3).map(t => {
+    const pr = prevRank[t.team], mv = pr ? pr - t.r : 0;
+    return `<div class="row ${prevScore[t.team] !== undefined && prevScore[t.team] !== t.score ? 'flash' : ''}" style="--c:${esc(t.color)}"><div class="rk">${t.r}</div><div><div class="nm"><i></i>${esc(t.team)} ${mv ? `<span class="mv ${mv > 0 ? 'up' : 'dn'}">${mv > 0 ? '▲' + mv : '▼' + (-mv)}</span>` : ''}</div><div class="track"><b style="width:${Math.round(t.score * 100 / max)}%"></b></div><div class="sub">${t.members} players · avg ${t.avg}${t.awards ? ' · +' + t.awards + ' awards' : ''}</div></div><div class="sc">${t.score}<small>points</small></div></div>`;
+  }).join('') || '';
+  T.forEach(t => { prevRank[t.team] = t.r; prevScore[t.team] = t.score; });
+  $('#mvp').innerHTML = b.players.slice(0, 5).map(p => `<div class="mvp"><span class="n">${p.r}</span><span class="who" dir="auto">${esc(p.n)}<small>${esc(p.team)}</small></span><span class="p">${p.p}</span></div>`).join('') || '<p class="empty">Points appear after the first reveal.</p>';
+  const BB = b.badges || {};
+  $('#badges').innerHTML = BADGE_LIST.map(([k, t, d, key]) => { const w = BB[key]; return `<div class="badge ${w ? 'won' : ''}"><div class="ic">${badgeSVG(k, 46)}</div><div><b>${t}</b><em dir="rtl">${esc(d)}</em><span dir="auto">${w ? '🏅 ' + esc(w.n) + ' · ' + esc(w.team) : 'لم تُحسم بعد'}</span></div></div>`; }).join('');
+  $('#feed').innerHTML = (b.recent || []).map(a => `<div><span dir="auto">${esc(a.team)} · ${esc(a.reason)}</span><b>+${a.points}</b></div>`).join('') || '<p class="empty">Device Wheel and Counter Detective team points appear here.</p>';
+}
+async function start(id) {
+  shell(id); let shown = false;
+  const tick = async () => {
+    try {
+      const b = await api({ action: 'board', runId: id, lbv });
+      $('#status').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      if (!b.same) { lbv = b.lbv; render(b); shown = true; }
+    } catch (e) {
+      if (/not found/i.test(e.message) && !shown) return askCode('Session code not found.');
+      $('#status').textContent = 'Reconnecting…';
+    }
+    setTimeout(tick, document.hidden ? 10000 : CONFIG.REFRESH_MS);
+  };
+  tick();
+}
+let run = params.get('run');
+if (!run && DEMO) { const D = readDemo(); if (D && D.runs && D.runs.length) run = D.runs[D.runs.length - 1].runId; }
+run ? start(run.toUpperCase()) : askCode();
+}
+</script>
+</body>
+</html>
